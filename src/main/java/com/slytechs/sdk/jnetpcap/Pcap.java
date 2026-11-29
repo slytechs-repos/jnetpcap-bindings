@@ -80,21 +80,6 @@ public abstract sealed class Pcap implements AutoCloseable permits Pcap0_4 {
 	static final String LEGACY_LICENSE_KEY_PROPERTY = "jnetpcap.lic.license.key";
 
 	/**
-	 * Optional replacement for {@link KeyResolver}. Production leaves this
-	 * {@code null}. Tests set it to force a resolver failure without a Windows
-	 * filesystem and without a network.
-	 */
-	static volatile LicenseKeyLookup licenseKeyOverride;
-
-	/**
-	 * Supplies the license key string, or {@code null} when none is configured.
-	 */
-	@FunctionalInterface
-	interface LicenseKeyLookup {
-		String find() throws LicenseException;
-	}
-
-	/**
 	 * Activates the product license using automatic key resolution.
 	 * 
 	 * <p>
@@ -132,10 +117,7 @@ public abstract sealed class Pcap implements AutoCloseable permits Pcap0_4 {
 	 * @see #activateLicense(String)
 	 */
 	public static void activateLicense() throws LicenseException {
-		LicenseKeyLookup lookup = licenseKeyOverride != null
-				? licenseKeyOverride
-				: Pcap::resolveLicenseKey;
-		String key = lookup.find();
+		String key = resolveLicenseKey();
 
 		if (key == null)
 			key = COMMUNITY_KEY; // embedded community key — silent, this is the expected default
@@ -1911,12 +1893,7 @@ public abstract sealed class Pcap implements AutoCloseable permits Pcap0_4 {
 	 */
 	static void ensureLicenseForOpen() {
 		try {
-			// A test override has to run even when Cryptlex already reports active,
-			// otherwise ensureActivated's fast path would hide the injected failure.
-			if (licenseKeyOverride != null)
-				activateLicense();
-			else
-				License.ensureActivated(Pcap::activateLicense, logger);
+			License.ensureActivated(Pcap::activateLicense, logger);
 		} catch (RuntimeException e) {
 			logger.warn("License check failed ({}); falling back to community mode", e.toString(), e);
 			activateCommunityQuietly();
